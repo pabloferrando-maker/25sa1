@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Vigilancia: Persecución MRU</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Source+Code+Pro:wght@400;600&display=swap');
+        
+        :root {
+            --police-blue: #0047ff;
+            --alert-red: #ff003c;
+            --panel-bg: #05070a;
+        }
+
+        body {
+            font-family: 'Source Code Pro', monospace;
+            background-color: #020305;
+            color: #e0e6ed;
+            overflow-x: hidden;
+        }
+
+        .header-font { font-family: 'Orbitron', sans-serif; }
+
+        .crt-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .border-police { border: 2px solid var(--police-blue); box-shadow: 0 0 15px rgba(0, 71, 255, 0.3); }
+        .border-alert { border: 2px solid var(--alert-red); box-shadow: 0 0 15px rgba(255, 0, 60, 0.3); }
+
+        .life-heart {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            background-color: var(--alert-red);
+            clip-path: polygon(50% 15%, 80% 0, 100% 30%, 50% 100%, 0 30%, 20% 0);
+            transition: all 0.5s ease;
+        }
+        .life-lost { background-color: #2a2a2a; transform: scale(0.8); box-shadow: none; }
+
+        .terminal-input {
+            background: #000;
+            border-bottom: 2px solid var(--police-blue);
+            color: #fff;
+            font-size: 1.5rem;
+            text-align: center;
+            outline: none;
+        }
+
+        .btn-police {
+            background: var(--police-blue);
+            color: white;
+            text-transform: uppercase;
+            font-weight: bold;
+            letter-spacing: 2px;
+            transition: 0.3s;
+        }
+        .btn-police:hover { background: #0036c7; box-shadow: 0 0 20px var(--police-blue); }
+
+        .glitch-text { animation: glitch 1s linear infinite; }
+        @keyframes glitch {
+            2%, 64% { transform: translate(2px, 0) skew(0deg); }
+            4%, 60% { transform: translate(-2px, 0) skew(0deg); }
+            62% { transform: translate(0, 0) skew(5deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 flex flex-col items-center justify-center">
+    <div class="crt-overlay"></div>
+
+    <!-- UI Superior: Vidas y Estado -->
+    <div id="status-bar" class="w-full max-w-5xl flex justify-between items-center mb-6 px-4 hidden">
+        <div class="flex items-center gap-2">
+            <span class="text-xs uppercase opacity-60 mr-2">Integridad del Sistema:</span>
+            <div id="lives-container" class="flex gap-2">
+                <div class="life-heart" id="life-1"></div>
+                <div class="life-heart" id="life-2"></div>
+                <div class="life-heart" id="life-3"></div>
+            </div>
+        </div>
+        <div class="text-right">
+            <div id="mission-timer" class="header-font text-blue-500 text-xl font-bold">CONECTADO</div>
+        </div>
+    </div>
+
+    <div id="main-frame" class="w-full max-w-4xl p-1 bg-blue-900 bg-opacity-20 rounded-lg">
+        <div class="bg-black p-6 md:p-10 border-police rounded shadow-2xl">
+            
+            <!-- Pantalla de Selección -->
+            <div id="start-screen" class="text-center">
+                <h1 class="header-font text-4xl md:text-5xl mb-4 text-blue-500">POLICE INTERCEPTOR</h1>
+                <p class="mb-10 text-gray-400">UNIDAD DE ANÁLISIS CINEMÁTICO - ACCESO RESTRINGIDO</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                    <button onclick="startGame(1)" class="btn-police p-6 rounded border border-blue-400">
+                        NIVEL 1<br><span class="text-[10px]">Patrulla Local</span>
+                    </button>
+                    <button onclick="startGame(2)" class="btn-police p-6 rounded border border-blue-400">
+                        NIVEL 2<br><span class="text-[10px]">Unidad de Élite</span>
+                    </button>
+                    <button onclick="startGame(3)" class="btn-police p-6 rounded border border-red-600 bg-red-900 bg-opacity-20 hover:bg-red-700">
+                        NIVEL 3<br><span class="text-[10px]">Asuntos Federales</span>
+                    </button>
+                </div>
+                <p class="text-xs text-blue-300 opacity-50 italic">Advertencia: 3 fallos resultarán en la pérdida total de control y sentencia inmediata.</p>
+            </div>
+
+            <!-- Pantalla de Preguntas -->
+            <div id="quiz-screen" class="hidden">
+                <div class="flex justify-between border-b border-blue-900 pb-2 mb-6">
+                    <span id="display-level" class="text-blue-500 font-bold">ID: SECTOR-01</span>
+                    <span id="display-case" class="text-gray-500">CASO: 1/4</span>
+                </div>
+                
+                <div id="problem-box" class="min-h-[120px] mb-8">
+                    <p id="problem-text" class="text-lg md:text-xl text-gray-200 leading-relaxed"></p>
+                </div>
+
+                <div class="flex flex-col items-center">
+                    <div class="relative w-full max-w-sm mb-6">
+                        <input type="number" id="answer-input" step="0.01" class="terminal-input w-full py-2 px-4" placeholder="INTRODUZCA VALOR">
+                        <div id="unit-label" class="absolute right-0 bottom-2 text-blue-500 text-sm font-bold uppercase">km/h</div>
+                    </div>
+                    <button onclick="checkAnswer()" class="btn-police w-full py-4 rounded text-xl">PROCESAR DATOS</button>
+                </div>
+            </div>
+
+            <!-- Pantalla de Sentencia (GameOver) -->
+            <div id="jail-screen" class="hidden text-center">
+                <h2 class="header-font text-5xl text-red-600 mb-6 glitch-text">SISTEMA COMPROMETIDO</h2>
+                <div class="bg-red-900 bg-opacity-10 border border-red-600 p-6 mb-8">
+                    <p class="text-xl mb-4">EL CRIMINAL HA ESCAPADO O CAUSADO UN DESASTRE.</p>
+                    <p id="sentence-text" class="text-2xl font-bold text-red-500"></p>
+                </div>
+                <button onclick="location.reload()" class="btn-police p-4 w-full">REINICIAR TERMINAL</button>
+            </div>
+
+            <!-- Pantalla de Éxito Final -->
+            <div id="win-screen" class="hidden text-center">
+                <h2 class="header-font text-5xl text-blue-500 mb-6 uppercase">Sector Limpio</h2>
+                <p class="text-xl mb-8">Has resuelto todos los casos del nivel con éxito operativo.</p>
+                <button onclick="location.reload()" class="btn-police p-4 w-full">VOLVER AL MENÚ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Feedback -->
+    <div id="feedback-modal" class="hidden fixed inset-0 flex items-center justify-center z-[200] p-4 bg-black bg-opacity-80">
+        <div id="modal-content" class="terminal-card border-police p-8 max-w-md w-full text-center bg-black">
+            <h3 id="modal-title" class="header-font text-3xl mb-4"></h3>
+            <p id="modal-desc" class="mb-8 text-gray-300"></p>
+            <button onclick="closeModal()" id="modal-btn" class="btn-police px-10 py-3 rounded"></button>
+        </div>
+    </div>
+
+    <script>
+        const levels = {
+            1: [
+                { q: "Adam Eddaou huye en motocicleta recorriendo 15 km en 8 minutos. ¿Velocidad media en km/h?", a: 112.5, unit: "km/h", crime: "Conducción temeraria y desacato" },
+                { q: "Indalecio conduce su furgoneta 165 km en 2 horas y 15 minutos (2.25h). ¿Velocidad constante en km/h?", a: 73.33, unit: "km/h", crime: "Transporte de mercancía no declarada" },
+                { q: "Hamza huye de la DEA a 180 km/h durante 3 horas y 45 minutos (3.75h). ¿Qué distancia total en km habrá recorrido?", a: 675, unit: "km", crime: "Posesión de armas de guerra" },
+                { q: "Zaira huye por los muelles recorriendo 1,2 km en 6 minutos. ¿Velocidad media en m/s?", a: 3.33, unit: "m/s", crime: "Intrusión en zona portuaria restringida" }
+            ],
+            2: [
+                { q: "Denyera Isabel pasa por el km 20 a 90 km/h. ¿Posición final (km) tras 40 min (0.666h)?", a: 80, unit: "km", crime: "Liderazgo de banda organizada" },
+                { q: "Madyurit Elizabeth llega al km 50 tras 15 min a 120 km/h. ¿Cuál era su posición inicial x0 (km)?", a: 20, unit: "km", crime: "Encubrimiento de fuga" },
+                { q: "Antonio Miguel sale del punto 234m a 54 km/h (15 m/s). ¿Posición en metros tras 20 segundos?", a: 534, unit: "m", crime: "Asalto a propiedad privada" },
+                { q: "Iker dispara una ráfaga a 400 m/s. Tarda 0.8s en impactar. ¿A qué distancia (m) estaba el objetivo?", a: 320, unit: "m", crime: "Homicidio en grado de tentativa" }
+            ],
+            3: [
+                { q: "Antonia (72 km/h desde km 24). Policía sale 30 min después a 100 km/h. ¿A qué distancia del km 24 (en km) la interceptan?", a: 128.57, unit: "km", crime: "Tráfico internacional de armas" },
+                { q: "Widad corre a 12 km/h. Perro policía sale 30s después a 18 km/h. ¿Tiempo (segundos) en alcanzarla?", a: 60, unit: "seg", crime: "Resistencia violenta a la autoridad" },
+                { q: "Adam Eddaou a 22 m/s. Está a 13.2 km de la costa. ¿Cuántos minutos tardará en completar el trayecto?", a: 10, unit: "min", crime: "Narcotráfico a gran escala" },
+                { q: "Denyera Isabel en km 40 a 130 km/h. Patrulla en km 10 a 160 km/h. ¿En qué punto kilométrico (km) se produce el alcance?", a: 170, unit: "km", crime: "Fuga con furgoneta blindada" }
+            ]
+        };
+
+        let currentLevel = 0;
+        let currentProblemIndex = 0;
+        let lives = 3;
+        let isAnswerCorrect = false;
+
+        function startGame(level) {
+            currentLevel = level;
+            currentProblemIndex = 0;
+            lives = 3;
+            updateLivesUI();
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('status-bar').classList.remove('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            loadProblem();
+        }
+
+        function loadProblem() {
+            const problem = levels[currentLevel][currentProblemIndex];
+            document.getElementById('display-level').innerText = `SECTOR: ${currentLevel === 1 ? 'LOCAL' : currentLevel === 2 ? 'ÉLITE' : 'FEDERAL'}`;
+            document.getElementById('display-case').innerText = `CASO: ${currentProblemIndex + 1}/4`;
+            document.getElementById('problem-text').innerText = problem.q;
+            document.getElementById('unit-label').innerText = problem.unit;
+            document.getElementById('answer-input').value = "";
+            document.getElementById('answer-input').focus();
+        }
+
+        function checkAnswer() {
+            const val = parseFloat(document.getElementById('answer-input').value);
+            const correct = levels[currentLevel][currentProblemIndex].a;
+            isAnswerCorrect = Math.abs(val - correct) < 0.5;
+
+            showModal(isAnswerCorrect, correct);
+        }
+
+        function showModal(correct, val) {
+            const modal = document.getElementById('feedback-modal');
+            const title = document.getElementById('modal-title');
+            const desc = document.getElementById('modal-desc');
+            const btn = document.getElementById('modal-btn');
+            const content = document.getElementById('modal-content');
+
+            modal.classList.remove('hidden');
+            
+            if (correct) {
+                content.className = "terminal-card border-police p-8 max-w-md w-full text-center bg-black border-2";
+                title.innerText = "¡EXITO!";
+                title.classList.add('text-blue-500');
+                title.classList.remove('text-red-500');
+                desc.innerText = "Datos verificados. El objetivo ha sido localizado en la coordenada exacta.";
+                btn.innerText = "Siguiente Persecución";
+            } else {
+                lives--;
+                updateLivesUI();
+                content.className = "terminal-card border-alert p-8 max-w-md w-full text-center bg-black border-2";
+                title.innerText = "ERROR";
+                title.classList.add('text-red-500');
+                title.classList.remove('text-blue-500');
+                desc.innerText = `Cálculo erróneo. El sospechoso ha ganado terreno. Valor esperado: ${val}. Vidas restantes: ${lives}`;
+                btn.innerText = lives > 0 ? "Recalcular" : "Ver Sentencia";
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('feedback-modal').classList.add('hidden');
+            if (isAnswerCorrect) {
+                currentProblemIndex++;
+                if (currentProblemIndex >= 4) {
+                    document.getElementById('quiz-screen').classList.add('hidden');
+                    document.getElementById('win-screen').classList.remove('hidden');
+                } else {
+                    loadProblem();
+                }
+            } else {
+                if (lives <= 0) {
+                    triggerGameOver();
+                }
+            }
+        }
+
+        function updateLivesUI() {
+            for (let i = 1; i <= 3; i++) {
+                const life = document.getElementById(`life-${i}`);
+                if (i > lives) life.classList.add('life-lost');
+                else life.classList.remove('life-lost');
+            }
+        }
+
+        function triggerGameOver() {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('status-bar').classList.add('hidden');
+            document.getElementById('jail-screen').classList.remove('hidden');
+            
+            const crime = levels[currentLevel][currentProblemIndex].crime;
+            const years = Math.floor(Math.random() * 20) + 5;
+            
+            document.getElementById('sentence-text').innerText = `SENTENCIA POR ${crime.toUpperCase()}: ${years} AÑOS DE PRISIÓN.`;
+        }
+
+        // Permitir Enter para enviar
+        document.getElementById("answer-input").addEventListener("keyup", function(event) {
+            if (event.key === "Enter") checkAnswer();
+        });
+    </script>
+</body>
+</html>
